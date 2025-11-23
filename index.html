@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Chat Application</title>
+        <style>
+            :root{
+                --bg1:#ffd6e0;
+                --bg2:#bfe9ff;
+                --card:#ffffffee;
+                --muted:#6b7280;
+            }
+            html,body{height:100%;margin:0;font-family:Inter, system-ui, Arial, sans-serif;background:linear-gradient(135deg,var(--bg1),var(--bg2));}
+            .app{height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px}
+            .chat{width:100%;max-width:720px;height:80vh;background:var(--card);border-radius:16px;box-shadow:0 10px 30px rgba(16,24,40,0.12);display:flex;flex-direction:column;overflow:hidden}
+            .top{padding:16px 20px;border-bottom:1px solid rgba(0,0,0,0.06);display:flex;align-items:center;gap:12px}
+            .brand{font-weight:700;color:#111827}
+            .me-badge{margin-left:auto;background:linear-gradient(90deg,#7c3aed,#06b6d4);color:white;padding:6px 10px;border-radius:999px;font-size:13px}
+            .user-select{padding:6px 10px;border-radius:10px;border:1px solid rgba(0,0,0,0.06);background:transparent;font-size:14px}
+            #messages{flex:1;padding:20px;overflow:auto;display:flex;flex-direction:column;gap:12px;background:linear-gradient(180deg,transparent,rgba(255,255,255,0.6))}
+            .msg{max-width:75%;padding:10px 14px;display:inline-block;line-height:1.3}
+            .row{display:flex;gap:8px;align-items:flex-end}
+            .left{justify-content:flex-start}
+            .right{justify-content:flex-end}
+            .meta{font-size:12px;color:var(--muted);margin-bottom:6px}
+            .bubble.me{background:linear-gradient(90deg,#a78bfa,#60a5fa);color:white;border-radius:18px 18px 4px 18px;position:relative;padding:12px 16px}
+            .bubble.me::after{content:'';position:absolute;right:-8px;bottom:4px;width:18px;height:18px;background:linear-gradient(90deg,#a78bfa,#60a5fa);border-radius:50% 50% 50% 50%;transform:translateX(6px) rotate(25deg);box-shadow:0 2px 4px rgba(0,0,0,0.06)}
+            .bubble.other{background:#f3f4f6;color:#111827;border-radius:18px 18px 18px 4px;padding:12px 16px;position:relative}
+            .bubble.other::before{content:'';position:absolute;left:-8px;bottom:4px;width:18px;height:18px;background:#f3f4f6;border-radius:50%;transform:translateX(-6px) rotate(-25deg);box-shadow:0 2px 4px rgba(0,0,0,0.02)}
+            form{display:flex;padding:14px;border-top:1px solid rgba(0,0,0,0.06);gap:10px}
+            input#text{flex:1;padding:12px 14px;border-radius:10px;border:1px solid rgba(0,0,0,0.08);outline:none;font-size:15px}
+            button#send{background:#111827;color:white;border:none;padding:10px 14px;border-radius:10px;cursor:pointer}
+            .hint{font-size:12px;color:var(--muted);padding-left:20px;padding-bottom:6px}
+            @media (max-width:480px){.chat{height:92vh;border-radius:12px}}
+        </style>
+    </head>
+    <body>
+        <div class="app">
+            <div class="chat" role="application">
+                <div class="top">
+                    <div class="brand">Chat Application</div>
+                    <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+                        <select id="userSelect" class="user-select" aria-label="Choose user">
+                            <option>User1</option>
+                            <option>User2</option>
+                            <option>User3</option>
+                            <option>Custom</option>
+                        </select>
+                        <div class="me-badge" id="meBadge">You</div>
+                    </div>
+                </div>
+                <div id="messages" aria-live="polite"></div>
+                <div class="hint">Press Enter to send • Open this page in multiple tabs to chat</div>
+                <form id="form">
+                    <input id="text" name="text" autocomplete="off" placeholder="Type a message…" />
+                    <button type="submit" id="send">Send</button>
+                </form>
+            </div>
+        </div>
+
+        <script>
+            (function(){
+                const messages = document.getElementById('messages');
+                const form = document.getElementById('form');
+                const input = document.getElementById('text');
+                const meBadge = document.getElementById('meBadge');
+
+                const COLORS = ['#ef4444','#f97316','#f59e0b','#eab308','#84cc16','#10b981','#06b6d4','#3b82f6','#8b5cf6','#ec4899'];
+                const id = Math.random().toString(36).slice(2,8);
+                const presetNames = ['User1','User2','User3'];
+
+                // helper to pick a deterministic color based on name
+                function pickColorFor(key){
+                    let h = 0;
+                    for (let i = 0; i < key.length; i++) h = ((h << 5) - h) + key.charCodeAt(i);
+                    return COLORS[Math.abs(h) % COLORS.length];
+                }
+
+                // UI elements
+                const select = document.getElementById('userSelect');
+
+                // restore name from storage if available, otherwise use select default
+                let storedName = localStorage.getItem('chat_name');
+                let name;
+                if (storedName){
+                    name = storedName;
+                    if (!presetNames.includes(name)) select.value = 'Custom';
+                    else select.value = name;
+                } else {
+                    name = select.value || 'User1';
+                    localStorage.setItem('chat_name', name);
+                }
+
+                let color = pickColorFor(name);
+                meBadge.textContent = name;
+                meBadge.style.background = color;
+                meBadge.title = 'Click to change your display name';
+                meBadge.style.cursor = 'pointer';
+
+                // allow badge click as quick rename (sets select to Custom)
+                meBadge.addEventListener('click', ()=>{
+                    const n = prompt('Enter display name', name);
+                    if (n !== null){
+                        name = n.trim() || 'User';
+                        localStorage.setItem('chat_name', name);
+                        color = pickColorFor(name);
+                        meBadge.textContent = name;
+                        meBadge.style.background = color;
+                        select.value = presetNames.includes(name) ? name : 'Custom';
+                    }
+                });
+
+                select.addEventListener('change', ()=>{
+                    const v = select.value;
+                    if (v === 'Custom'){
+                        const n = prompt('Enter display name', name);
+                        if (n !== null){ name = n.trim() || 'User'; localStorage.setItem('chat_name', name); }
+                        else { // revert to previous selection
+                            select.value = presetNames.includes(name) ? name : 'Custom';
+                            return;
+                        }
+                    } else {
+                        name = v;
+                        localStorage.setItem('chat_name', name);
+                    }
+                    color = pickColorFor(name);
+                    meBadge.textContent = name;
+                    meBadge.style.background = color;
+                });
+
+                // transport: BroadcastChannel if available, otherwise localStorage fallback
+                let transport = null;
+                if ('BroadcastChannel' in window){
+                    transport = new BroadcastChannel('simple-chat');
+                    transport.onmessage = e => receive(e.data);
+                } else {
+                    window.addEventListener('storage', (e)=>{
+                        if (e.key === 'simple-chat' && e.newValue){
+                            try{receive(JSON.parse(e.newValue));}catch(_){}}
+                    });
+                }
+
+                function send(msg){
+                    if (transport){
+                        transport.postMessage(msg);
+                    } else {
+                        // localStorage trick: set then remove to trigger storage event in other tabs
+                        try{localStorage.setItem('simple-chat', JSON.stringify(msg));localStorage.removeItem('simple-chat');}catch(_){ }
+                    }
+                    receive(msg, true);
+                }
+
+                function receive(msg, self=false){
+                    // ignore malformed
+                    if (!msg || !msg.id) return;
+                       // consider message 'me' if senderId starts with this tab id
+                       const isMe = (msg.senderId && msg.senderId.indexOf(id + ':') === 0) || self;
+                    const row = document.createElement('div');
+                    row.className = 'row ' + (isMe? 'right':'left');
+
+                    const wrapper = document.createElement('div');
+                    wrapper.className = 'msg';
+
+                    const meta = document.createElement('div');
+                    meta.className = 'meta';
+                    meta.textContent = msg.name + ' • ' + new Date(msg.ts).toLocaleTimeString();
+
+                    const bubble = document.createElement('div');
+                    bubble.className = 'bubble ' + (isMe? 'me':'other');
+                    bubble.textContent = msg.text;
+                    if (isMe){
+                        bubble.style.background = 'linear-gradient(90deg,'+msg.color+','+shade(msg.color,-20)+')';
+                        bubble.style.color = '#fff';
+                    } else {
+                        bubble.style.background = '#f3f4f6';
+                        bubble.style.color = '#111827';
+                    }
+
+                    wrapper.appendChild(meta);
+                    wrapper.appendChild(bubble);
+                    row.appendChild(wrapper);
+                    messages.appendChild(row);
+                    // auto-scroll
+                    messages.scrollTop = messages.scrollHeight;
+                }
+
+                function shade(hex, percent){
+                    // simple shade helper: hex -> darker/lighter
+                    const h = hex.replace('#','');
+                    const num = parseInt(h,16), amt = Math.round(2.55*percent);
+                    const R = (num>>16)+amt, G = (num>>8&0x00FF)+amt, B = (num&0x0000FF)+amt;
+                    return '#'+(0x1000000 + (clamp(R)*0x10000) + (clamp(G)*0x100) + clamp(B)).toString(16).slice(1);
+                }
+                function clamp(v){return Math.max(0,Math.min(255,v));}
+
+                form.addEventListener('submit', (e)=>{
+                    e.preventDefault();
+                    const t = input.value.trim();
+                    if(!t) return;
+                    // include selected name in senderId so one tab can act as multiple users
+                    const senderId = id + ':' + name;
+                    send({id:Date.now()+Math.random().toString(36).slice(2,6), senderId:senderId, name:name, color:color, text:t, ts:Date.now()});
+                    input.value='';
+                    input.focus();
+                });
+
+                // send on Enter, allow Shift+Enter for newline
+                input.addEventListener('keydown', (e)=>{ if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); form.requestSubmit(); } });
+
+                // welcome message
+                receive({id:'sys-'+Date.now(), senderId:'system', name:'System', color:'#111827', text:'Welcome — you are '+name+' — welcome to Chat Application; open this page in other tabs to chat in real time.', ts:Date.now()}, true);
+            })();
+        </script>
+    </body>
+</html>
+</head>
+<body>
+    
+</body>
+</html>
